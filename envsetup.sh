@@ -1,8 +1,3 @@
-if [[ $BUILD_FROM_ANDROID == "true" ]]; then
-	echo "Compile from Android ..."
-else
-	echo "Compile from BSP ..."
-fi
 
 function export_env_first()
 {
@@ -10,13 +5,17 @@ function export_env_first()
 	export BSP_OUT_DIR=$BSP_ROOT_DIR/out
 	export BSP_SIGN_DIR=$BSP_ROOT_DIR/build/packimage_scripts
 	export BSP_OBJ=`cat /proc/cpuinfo | grep processor | wc -l`
-
+	# symlink clang
 	if [[ ! -d "$BSP_ROOT_DIR/toolchain/prebuilts/clang" ]]; then
 		echo clang is not exist, create link from android
-		ln -sf $BSP_ROOT_DIR/../prebuilts/clang $BSP_ROOT_DIR/toolchain/prebuilts/clang
+		ln -sf $BSP_ROOT_DIR/../lineageos-18.1/prebuilts/clang $BSP_ROOT_DIR/toolchain/prebuilts/clang
+	fi
+	# symlink gcc
+	if [[ ! -d "$BSP_ROOT_DIR/toolchain/prebuilts/gcc" ]]; then
+		echo gcc is not exist, create link from android
+		ln -sf $BSP_ROOT_DIR/../lineageos-18.1/prebuilts/gcc $BSP_ROOT_DIR/toolchain/prebuilts/gcc
 	fi
 }
-export_env_first
 
 function get_product()
 {
@@ -197,7 +196,9 @@ function sprd_create_user_config()
 function add_diffconfig()
 {
 	local BSP_OUT_KERNEL_CONFIG="$BSP_KERNEL_OUT/.config"
-	local BSP_BOARD_SPEC_CONFIG=$BSP_KERNEL_DIFF_CONFIG_ARCH/$BSP_BOARD_NAME"_diff_config"
+	# MODIFICATION: prepend path-to-kernel
+	# local BSP_BOARD_SPEC_CONFIG=$BSP_KERNEL_DIFF_CONFIG_ARCH/$BSP_BOARD_NAME"_diff_config"
+	local BSP_BOARD_SPEC_CONFIG=$BSP_KERNEL_PATH/$BSP_KERNEL_DIFF_CONFIG_ARCH/$BSP_BOARD_NAME"_diff_config"
 	sprd_create_user_config $BSP_OUT_KERNEL_CONFIG $BSP_BOARD_SPEC_CONFIG
 
 	local BSP_PRODUCT_SPEC_CONFIG=$BSP_KERNEL_DIFF_CONFIG_ARCH/$BSP_PRODUCT_NAME"_diff_config"
@@ -337,6 +338,34 @@ function make_bootloader()
 	echo -e "\033[32m #### start build bootloader #### \033[0m"
 
 	source_configuration uboot
+	# MODIFICATION
+	# export BSP_UBOOT_OUT=$BSP_OUT_DIR/$BSP_BOARD_NAME/obj/$BSP_UBOOT_VERSION
+	export BSP_UBOOT_OUT=$BSP_OUT_DIR/$BSP_BOARD_NAME\/obj/$BSP_UBOOT_VERSION
+	export BSP_UBOOT_DIST=$BSP_OUT_DIR/$BSP_BOARD_NAME/dist/$BSP_UBOOT_VERSION
+	export BSP_UBOOT_PATH=$BSP_ROOT_DIR/bootloader/$BSP_UBOOT_VERSION
+
+	cd $BSP_UBOOT_PATH
+	bash make.sh bsp
+	if [[ $? -ne 0 ]]; then
+		return_val=1
+	fi
+	cd $BSP_ROOT_DIR
+
+	for BSP_UBOOT_BIN in $BSP_UBOOT_FILE_LIST;
+	do
+		find $BSP_UBOOT_OUT -name $BSP_UBOOT_BIN | xargs -i cp {} $BSP_UBOOT_DIST
+	done
+
+	failure_handle bootloader
+}
+
+function make_bootloader2023()
+{
+	echo -e "\033[32m #### start build bootloader #### \033[0m"
+
+	source_configuration uboot
+
+	export BSP_UBOOT_VERSION=u-boot23
 
 	export BSP_UBOOT_OUT=$BSP_OUT_DIR/$BSP_BOARD_NAME/obj/$BSP_UBOOT_VERSION
 	export BSP_UBOOT_DIST=$BSP_OUT_DIR/$BSP_BOARD_NAME/dist/$BSP_UBOOT_VERSION
@@ -1187,3 +1216,13 @@ function make()
 
 	OLDPWD=$OLD_PATH
 }
+
+if [[ $BUILD_FROM_ANDROID == "true" ]]; then
+
+	echo "Compile from Android ..."
+
+else
+
+	echo "Compile from BSP ..."
+
+fi
